@@ -1,8 +1,11 @@
+import os
+import subprocess
+import sys
 import threading
 import customtkinter as ctk
 from pathlib import Path
 
-from app.config import APP_NAME, WINDOW_WIDTH, WINDOW_HEIGHT, DEFAULT_SETTINGS
+from app.config import APP_NAME, APP_VERSION, WINDOW_WIDTH, WINDOW_HEIGHT, DEFAULT_SETTINGS
 from app.ui.status_bar import StatusBar
 
 
@@ -10,12 +13,22 @@ class Application(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title(APP_NAME)
+        self.title(f"{APP_NAME} v{APP_VERSION}")
         self.geometry(f"{WINDOW_WIDTH}x{WINDOW_HEIGHT}")
         self.minsize(900, 500)
 
+        # Set window icon
+        icon_path = Path(__file__).parent / "assets" / "icon.ico"
+        if icon_path.exists():
+            try:
+                self.iconbitmap(str(icon_path))
+            except Exception:
+                pass
+
         ctk.set_appearance_mode(DEFAULT_SETTINGS["app_theme"])
         ctk.set_default_color_theme("blue")
+
+        self._last_output_path = None
 
         self._setup_layout()
         self._create_widgets()
@@ -31,22 +44,53 @@ class Application(ctk.CTk):
 
     def _create_widgets(self):
         # Top bar
-        self.top_bar = ctk.CTkFrame(self, height=45)
+        self.top_bar = ctk.CTkFrame(self, height=50)
         self.top_bar.grid(row=0, column=0, columnspan=3, sticky="ew", padx=5, pady=(5, 0))
-        self.top_bar.grid_columnconfigure(0, weight=1)
+        self.top_bar.grid_columnconfigure(1, weight=1)
         self.top_bar.grid_propagate(False)
 
+        # Logo + Title
         self.title_label = ctk.CTkLabel(
-            self.top_bar, text=APP_NAME,
-            font=ctk.CTkFont(size=18, weight="bold")
+            self.top_bar, text=f"  {APP_NAME}",
+            font=ctk.CTkFont(size=20, weight="bold"),
+            text_color="#3498db",
         )
-        self.title_label.grid(row=0, column=0, padx=15, pady=8, sticky="w")
+        self.title_label.grid(row=0, column=0, padx=(10, 0), pady=10, sticky="w")
+
+        self.version_label = ctk.CTkLabel(
+            self.top_bar, text=f"v{APP_VERSION}",
+            font=ctk.CTkFont(size=10),
+            text_color="gray",
+        )
+        self.version_label.grid(row=0, column=1, padx=5, pady=10, sticky="w")
+
+        # Open last PDF button (hidden initially)
+        self.open_pdf_btn = ctk.CTkButton(
+            self.top_bar, text="Son PDF'i Ac",
+            command=self._open_last_output,
+            width=120, height=30,
+            fg_color="#27ae60", hover_color="#2ecc71",
+            font=ctk.CTkFont(size=12),
+        )
+        self.open_pdf_btn.grid(row=0, column=2, padx=5, pady=10, sticky="e")
+        self.open_pdf_btn.grid_remove()
+
+        # Open output folder button
+        self.open_folder_btn = ctk.CTkButton(
+            self.top_bar, text="Klasoru Ac",
+            command=self._open_output_folder,
+            width=100, height=30,
+            fg_color="#7f8c8d", hover_color="#95a5a6",
+            font=ctk.CTkFont(size=12),
+        )
+        self.open_folder_btn.grid(row=0, column=3, padx=5, pady=10, sticky="e")
+        self.open_folder_btn.grid_remove()
 
         self.theme_btn = ctk.CTkButton(
-            self.top_bar, text="Tema", width=80,
+            self.top_bar, text="Tema", width=80, height=30,
             command=self._toggle_theme
         )
-        self.theme_btn.grid(row=0, column=1, padx=15, pady=8, sticky="e")
+        self.theme_btn.grid(row=0, column=4, padx=(5, 15), pady=10, sticky="e")
 
         # Status bar
         self.status_bar = StatusBar(self)
@@ -125,10 +169,12 @@ class Application(ctk.CTk):
     def _run_conversion(self, files: list[str]):
         settings = self.settings_panel.get_settings()
         total = len(files)
+        output_format = settings.get("output_format", "PDF")
         self.status_bar.update_progress(0, total)
 
         def convert_thread():
             success_count = 0
+            last_output = None
             for i, file_path in enumerate(files):
                 filename = Path(file_path).name
                 self.after(0, lambda i=i, fn=filename: self.status_bar.update_progress(
@@ -136,6 +182,7 @@ class Application(ctk.CTk):
                 ))
                 try:
                     output_path = self.converter.convert(file_path, settings)
+                    last_output = output_path
                     self.history_manager.add(
                         input_path=file_path,
                         output_path=output_path,
@@ -151,9 +198,35 @@ class Application(ctk.CTk):
                         settings=settings,
                     )
 
-            self.after(0, lambda: self.status_bar.reset(
-                f"Tamamlandi! {success_count}/{total} dosya donusturuldu."
-            ))
+            def on_complete():
+                self._last_output_path = last_output
+                msg = f"Tamamlandi! {success_count}/{total} dosya {output_format} olarak donusturuldu."
+                self.status_bar.reset(msg)
+                if last_output:
+                    self.open_pdf_btn.configure(text=f"Son {output_format}'i Ac")
+                    self.open_pdf_btn.grid()
+                    self.open_folder_btn.grid()
+
+            self.after(0, on_complete)
 
         thread = threading.Thread(target=convert_thread, daemon=True)
         thread.start()
+
+    def _open_last_output(self):
+        if self._last_output_path and Path(self._last_output_path).exists():
+            if sys.platform == "win32":
+                os.startfile(self._last_output_path)
+            elif sys.platform == "darwin":
+                subprocess.run(["open", self._last_output_path])
+            else:
+                subprocess.run(["xdg-open", self._last_output_path])
+
+    def _open_output_folder(self):
+        if self._last_output_path:
+            folder = str(Path(self._last_output_path).parent)
+            if sys.platform == "win32":
+                os.startfile(folder)
+            elif sys.platform == "darwin":
+                subprocess.run(["open", folder])
+            else:
+                subprocess.run(["xdg-open", folder])

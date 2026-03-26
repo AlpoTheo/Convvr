@@ -4,7 +4,7 @@ from typing import Callable
 
 from app.config import (
     SETTINGS_WIDTH, PAGE_SIZES, FONT_SIZES, ORIENTATIONS, PDF_THEMES,
-    DEFAULT_SETTINGS,
+    DEFAULT_SETTINGS, OUTPUT_FORMATS, TEMPLATES,
 )
 
 
@@ -33,7 +33,36 @@ class SettingsPanel(ctk.CTkFrame):
         header = ctk.CTkLabel(
             self, text="Ayarlar", font=ctk.CTkFont(size=14, weight="bold")
         )
-        header.grid(row=row, column=0, padx=10, pady=(10, 15), sticky="w")
+        header.grid(row=row, column=0, padx=10, pady=(10, 10), sticky="w")
+        row += 1
+
+        # Template
+        ctk.CTkLabel(self, text="Sablon:", font=ctk.CTkFont(size=12)).grid(
+            row=row, column=0, padx=10, sticky="w"
+        )
+        row += 1
+        template_names = [t["name"] for t in TEMPLATES.values()]
+        self.template_var = ctk.StringVar(
+            value=TEMPLATES[DEFAULT_SETTINGS["template"]]["name"]
+        )
+        self.template_menu = ctk.CTkOptionMenu(
+            self, values=template_names, variable=self.template_var
+        )
+        self.template_menu.grid(row=row, column=0, padx=10, pady=(0, 8), sticky="ew")
+        row += 1
+
+        # Output Format
+        ctk.CTkLabel(self, text="Cikti Formati:", font=ctk.CTkFont(size=12)).grid(
+            row=row, column=0, padx=10, sticky="w"
+        )
+        row += 1
+        self.format_var = ctk.StringVar(value=DEFAULT_SETTINGS["output_format"])
+        format_frame = ctk.CTkFrame(self, fg_color="transparent")
+        format_frame.grid(row=row, column=0, padx=10, pady=(0, 8), sticky="ew")
+        for i, fmt in enumerate(OUTPUT_FORMATS):
+            ctk.CTkRadioButton(
+                format_frame, text=fmt, variable=self.format_var, value=fmt, width=70
+            ).grid(row=0, column=i, padx=(0, 5))
         row += 1
 
         # PDF Theme
@@ -45,7 +74,7 @@ class SettingsPanel(ctk.CTkFrame):
         self.theme_menu = ctk.CTkOptionMenu(
             self, values=PDF_THEMES, variable=self.theme_var
         )
-        self.theme_menu.grid(row=row, column=0, padx=10, pady=(0, 10), sticky="ew")
+        self.theme_menu.grid(row=row, column=0, padx=10, pady=(0, 8), sticky="ew")
         row += 1
 
         # Font Size
@@ -55,7 +84,7 @@ class SettingsPanel(ctk.CTkFrame):
         row += 1
         self.font_size_var = ctk.IntVar(value=DEFAULT_SETTINGS["font_size"])
         font_frame = ctk.CTkFrame(self, fg_color="transparent")
-        font_frame.grid(row=row, column=0, padx=10, pady=(0, 10), sticky="ew")
+        font_frame.grid(row=row, column=0, padx=10, pady=(0, 8), sticky="ew")
         font_frame.grid_columnconfigure(0, weight=1)
 
         self.font_slider = ctk.CTkSlider(
@@ -78,7 +107,7 @@ class SettingsPanel(ctk.CTkFrame):
         row += 1
         self.orientation_var = ctk.StringVar(value=DEFAULT_SETTINGS["orientation"])
         orient_frame = ctk.CTkFrame(self, fg_color="transparent")
-        orient_frame.grid(row=row, column=0, padx=10, pady=(0, 10), sticky="ew")
+        orient_frame.grid(row=row, column=0, padx=10, pady=(0, 8), sticky="ew")
 
         ctk.CTkRadioButton(
             orient_frame, text="Dikey", variable=self.orientation_var, value="portrait"
@@ -97,7 +126,7 @@ class SettingsPanel(ctk.CTkFrame):
         self.page_menu = ctk.CTkOptionMenu(
             self, values=PAGE_SIZES, variable=self.page_size_var
         )
-        self.page_menu.grid(row=row, column=0, padx=10, pady=(0, 10), sticky="ew")
+        self.page_menu.grid(row=row, column=0, padx=10, pady=(0, 8), sticky="ew")
         row += 1
 
         # Output folder
@@ -115,7 +144,7 @@ class SettingsPanel(ctk.CTkFrame):
             self, text=self._shorten_path(self.output_dir),
             font=ctk.CTkFont(size=10), text_color="gray", anchor="w"
         )
-        self.output_label.grid(row=row, column=0, padx=10, pady=(0, 15), sticky="w")
+        self.output_label.grid(row=row, column=0, padx=10, pady=(0, 10), sticky="w")
         row += 1
 
         # Spacer
@@ -173,6 +202,13 @@ class SettingsPanel(ctk.CTkFrame):
         if self.on_convert_all:
             self.on_convert_all()
 
+    def _get_template_key(self) -> str:
+        selected_name = self.template_var.get()
+        for key, tpl in TEMPLATES.items():
+            if tpl["name"] == selected_name:
+                return key
+        return "minimalist"
+
     def get_settings(self) -> dict:
         return {
             "pdf_theme": self.theme_var.get(),
@@ -180,4 +216,6 @@ class SettingsPanel(ctk.CTkFrame):
             "orientation": self.orientation_var.get(),
             "page_size": self.page_size_var.get(),
             "output_dir": self.output_dir,
+            "template": self._get_template_key(),
+            "output_format": self.format_var.get(),
         }

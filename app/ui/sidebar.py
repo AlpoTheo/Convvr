@@ -24,6 +24,7 @@ class SidebarFrame(ctk.CTkFrame):
         self.selected_index: Optional[int] = None
 
         self._build_ui()
+        self._setup_drag_drop()
 
     def _build_ui(self):
         self.grid_rowconfigure(1, weight=1)
@@ -40,13 +41,20 @@ class SidebarFrame(ctk.CTkFrame):
         self.file_list_frame.grid(row=1, column=0, sticky="nsew", padx=5, pady=5)
         self.file_list_frame.grid_columnconfigure(0, weight=1)
 
-        self.empty_label = ctk.CTkLabel(
-            self.file_list_frame,
-            text="Dosya eklemek icin\n'Dosya Ekle' butonuna basin",
+        # Drop zone (shown when empty)
+        self.drop_zone = ctk.CTkFrame(
+            self.file_list_frame, fg_color="transparent",
+            border_width=2, border_color="gray", corner_radius=10
+        )
+        self.drop_label = ctk.CTkLabel(
+            self.drop_zone,
+            text="Dosyalari buraya surukleyin\nveya 'Dosya Ekle' butonuna basin",
             text_color="gray",
             font=ctk.CTkFont(size=11),
+            justify="center",
         )
-        self.empty_label.grid(row=0, column=0, pady=30)
+        self.drop_label.pack(padx=10, pady=30)
+        self.drop_zone.grid(row=0, column=0, sticky="nsew", pady=10, padx=5)
 
         # Buttons frame
         btn_frame = ctk.CTkFrame(self, fg_color="transparent")
@@ -90,6 +98,53 @@ class SidebarFrame(ctk.CTkFrame):
         )
         self.history_btn.grid(row=3, column=0, padx=5, pady=(0, 10), sticky="ew")
 
+    def _setup_drag_drop(self):
+        """Setup drag and drop using tkinterdnd2 if available, else skip."""
+        try:
+            # Try to enable DnD on the whole sidebar
+            self.drop_target_register("DND_Files")  # type: ignore
+            self.dnd_bind("<<Drop>>", self._on_drop)  # type: ignore
+        except Exception:
+            # tkinterdnd2 not available — drag & drop won't work but app still works
+            pass
+
+    def _on_drop(self, event):
+        """Handle dropped files."""
+        raw = event.data if hasattr(event, "data") else ""
+        # Parse paths (may be space-separated, or {path with spaces})
+        paths = []
+        i = 0
+        while i < len(raw):
+            if raw[i] == "{":
+                end = raw.index("}", i)
+                paths.append(raw[i + 1 : end])
+                i = end + 2
+            elif raw[i] == " ":
+                i += 1
+            else:
+                end = raw.find(" ", i)
+                if end == -1:
+                    end = len(raw)
+                paths.append(raw[i:end])
+                i = end + 1
+
+        added = False
+        for p in paths:
+            p = p.strip()
+            if p and Path(p).suffix.lower() in SUPPORTED_EXTENSIONS and p not in self.files:
+                self.files.append(p)
+                added = True
+
+        if added:
+            self._refresh_list()
+
+    def add_files_external(self, file_paths: list[str]):
+        """Add files programmatically (used by drag & drop fallback)."""
+        for p in file_paths:
+            if p not in self.files and Path(p).suffix.lower() in SUPPORTED_EXTENSIONS:
+                self.files.append(p)
+        self._refresh_list()
+
     def _add_files(self):
         filetypes = [("Jupyter Notebook", "*.ipynb"), ("Tum Dosyalar", "*.*")]
         paths = filedialog.askopenfilenames(
@@ -124,13 +179,19 @@ class SidebarFrame(ctk.CTkFrame):
         self.checkboxes.clear()
 
         if not self.files:
-            self.empty_label = ctk.CTkLabel(
-                self.file_list_frame,
-                text="Dosya eklemek icin\n'Dosya Ekle' butonuna basin",
+            self.drop_zone = ctk.CTkFrame(
+                self.file_list_frame, fg_color="transparent",
+                border_width=2, border_color="gray", corner_radius=10
+            )
+            self.drop_label = ctk.CTkLabel(
+                self.drop_zone,
+                text="Dosyalari buraya surukleyin\nveya 'Dosya Ekle' butonuna basin",
                 text_color="gray",
                 font=ctk.CTkFont(size=11),
+                justify="center",
             )
-            self.empty_label.grid(row=0, column=0, pady=30)
+            self.drop_label.pack(padx=10, pady=30)
+            self.drop_zone.grid(row=0, column=0, sticky="nsew", pady=10, padx=5)
             return
 
         for i, file_path in enumerate(self.files):
