@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+build/
+dist/
+build2/
+dist2/
+build_tmp/
+installer_output/
+test_output/
+sample.html
+*.egg-info/
+.env
